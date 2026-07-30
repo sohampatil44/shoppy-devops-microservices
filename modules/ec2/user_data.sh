@@ -5,13 +5,9 @@ apt-get update -y
 # Install prerequisites
 apt-get install -y apt-transport-https ca-certificates curl software-properties-common
 
-# Add Docker's official GPG key and repo
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
-add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu focal stable"
-
-# Install Docker
-apt-get update -y
-apt-get install -y docker-ce
+# Install Docker using official script (fixes GPG key issues on newer Ubuntu versions)
+curl -fsSL https://get.docker.com -o get-docker.sh
+sh get-docker.sh
 
 # Install Docker Compose
 curl -L "https://github.com/docker/compose/releases/download/v2.24.5/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
