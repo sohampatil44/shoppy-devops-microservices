@@ -1,0 +1,16 @@
+# Local .terraform directories
+**/.terraform/*
+
+# .tfstate files
+*.tfstate
+*.tfstate.*
+
+# Exclude sensitive variables
+*.tfvars
+*.tfvars.json
+
+# Ignore pem files (Private SSH Keys)
+*.pem
+
+# Ignore Mac OS hidden files
+.DS_Store
