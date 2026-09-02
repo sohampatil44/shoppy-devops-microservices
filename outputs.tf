@@ -1,4 +1,4 @@
-output "alb_public_dns" {
-  description = "The public DNS name of the Load Balancer"
-  value       = module.alb.alb_dns_name
+output "cloudfront_domain_name" {
+  description = "The public DNS name of the CloudFront distribution"
+  value       = aws_cloudfront_distribution.cdn.domain_name
 }

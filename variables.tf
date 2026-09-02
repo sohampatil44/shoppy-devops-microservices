@@ -3,3 +3,9 @@ variable "aws_region" {
   type        = string
   default     = "us-east-1"
 }
+
+variable "db_password" {
+  description = "The master password for the Aurora database (passed in via tfvars or env vars)"
+  type        = string
+  sensitive   = true
+}
