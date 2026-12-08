@@ -20,7 +20,7 @@ module "eks" {
   enable_irsa = true
 
   # Managed Node Groups
-  # This replaces your old ASG and user_data.sh. AWS provides the Golden AMIs automatically.
+  # AWS provides the Golden AMIs automatically.
   eks_managed_node_group_defaults = {
     ami_type       = "AL2_x86_64"
     instance_types = ["t3.large"]
@@ -57,3 +57,5 @@ module "eks" {
     Terraform   = "true"
   }
 }
+
+

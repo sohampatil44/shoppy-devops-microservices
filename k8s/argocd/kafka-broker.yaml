@@ -1,0 +1,19 @@
+#This installs the Strimzi Operator which spins up a free Kafka broker inside your cluster
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: strimzi-kafka
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://strimzi.io/charts/'
+    targetRevision: 0.38.0
+    chart: strimzi-kafka-operator
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: kafka
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

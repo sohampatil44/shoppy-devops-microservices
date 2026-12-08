@@ -1,0 +1,59 @@
+## Default values for ecommerce-microservice.
+## Each ArgoCD Application overrides these per-service.
+
+# Service identity
+name: "ecommerce-service"
+namespace: "ecommerce"
+
+# Container image
+image:
+  repository: "724772062958.dkr.ecr.us-east-1.amazonaws.com/ecommerce"
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+# Container port the app listens on
+port: 8080
+
+# Replicas (initial / KEDA min/max)
+minReplicas: 2
+maxReplicas: 10
+
+# Resource requests & limits
+resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+
+# Health probes
+livenessProbe:
+  path: /health
+  initialDelaySeconds: 30
+  periodSeconds: 10
+
+readinessProbe:
+  path: /ready
+  initialDelaySeconds: 10
+  periodSeconds: 5
+
+# KEDA – CPU-based trigger (% of requested CPU)
+keda:
+  cpuThreshold: "70"
+
+# Canary rollout settings
+canary:
+  steps:
+    - setWeight: 20
+    - pause:
+        duration: 5m
+    - setWeight: 50
+    - pause:
+        duration: 5m
+    - setWeight: 100
+
+# AWS Secrets Manager
+secrets:
+  objectName: "ecommerce/db_password"
+  serviceAccountName: "ecommerce-secrets-sa"

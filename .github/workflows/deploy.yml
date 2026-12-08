@@ -1,15 +1,89 @@
-name: CI/CD Deployment
+name: Production GitOps Pipeline
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to build and deploy'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - auth
+          - product
+          - order
+          - payment
+          - inventory
+          - notification
 
 jobs:
-  deploy:
-    name: Deploy to EC2
+  build-and-push:
+    name: Build Microservices
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ (inputs.service == 'all' || inputs.service == '') && fromJSON('["auth","product","order","payment","inventory","notification"]') || fromJSON(format('["{0}"]', inputs.service)) }}
+        
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Build and Push Docker Image
+        run: |
+          TAG=${GITHUB_SHA::7}
+          REPO=724772062958.dkr.ecr.us-east-1.amazonaws.com/ecommerce-${{ matrix.service }}-service
+          
+          aws ecr get-login-password | docker login --username AWS --password-stdin 724772062958.dkr.ecr.us-east-1.amazonaws.com
+          
+          # Navigate into the specific microservice folder to build it
+          cd ecommerce-platform/services/${{ matrix.service }}
+          mvn clean package -DskipTests
+          
+          docker build -t $REPO:$TAG .
+          docker push $REPO:$TAG
+
+  update-argocd:
+    name: Inject New Image Tags
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Update YAML files and Commit
+        run: |
+          TAG=${GITHUB_SHA::7}
+          
+          # Inject the unique tag into the targeted ArgoCD files
+          if [ "${{ inputs.service }}" = "all" ] || [ -z "${{ inputs.service }}" ]; then
+            sed -i "s/tag: .*/tag: $TAG/g" k8s/argocd/*-service.yaml
+          else
+            sed -i "s/tag: .*/tag: $TAG/g" k8s/argocd/${{ inputs.service }}-service.yaml
+          fi
+          
+          git config --global user.name "GitHub Actions Bot"
+          git config --global user.email "actions@github.com"
+          git add k8s/argocd/
+          git diff --cached --quiet || git commit -m "Deploying $TAG (${{ github.ref_name }}) via GitOps [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+          
+  update-cloudfront:
+    name: Automate CloudFront ALB
+    needs: update-argocd
+    runs-on: ubuntu-latest
     steps:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -18,31 +92,19 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      - name: Get EC2 Public IP dynamically
-        id: get-ip
-        run: |
-          # Fetch the public IP of the running EC2 instance dynamically
-          IP=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=devops-asg-instance" "Name=instance-state-name,Values=running" --query "Reservations[*].Instances[*].PublicIpAddress" --output text)
-          echo "Found IP: $IP"
-          echo "SERVER_IP=$IP" >> $GITHUB_ENV
+      - name: Update KubeConfig
+        run: aws eks update-kubeconfig --name ecommerce-eks-cluster --region us-east-1
 
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.0
-        with:
-          host: ${{ env.SERVER_IP }}
-          username: ubuntu
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            # 1. Check if the repo exists on the server, if not clone it. If yes, navigate to it.
-            if [ ! -d "devops-assignment" ]; then
-              git clone https://github.com/${{ github.repository }}.git devops-assignment
-            fi
-            
-            cd devops-assignment
-            
-            # 2. Pull the latest code (Fulfills assignment requirement: "Pulls latest code")
-            git pull origin main
-            
-            # 3. Rebuild and restart containers (Fulfills requirement: "Rebuilds and restarts automatically")
-            # We use sudo here just in case the ubuntu user isn't in the docker group yet.
-            sudo docker-compose up -d --build
+      - name: Update CloudFront Origin with ALB DNS
+        run: |
+          sleep 60
+          ALB_DNS=$(kubectl get ingress ecommerce-alb-ingress -n ecommerce -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "Found ALB DNS: $ALB_DNS"
+          
+          # Note: You will need to add CLOUDFRONT_DIST_ID to your GitHub Secrets
+          aws cloudfront get-distribution-config --id ${{ secrets.CLOUDFRONT_DIST_ID }} > config.json
+          ETAG=$(cat config.json | jq -r '.ETag')
+          cat config.json | jq '.DistributionConfig' > dist-config.json
+          
+          sed -i "s/dummy-alb-domain-to-be-updated.us-east-1.elb.amazonaws.com/$ALB_DNS/g" dist-config.json
+          aws cloudfront update-distribution --id ${{ secrets.CLOUDFRONT_DIST_ID }} --distribution-config file://dist-config.json --if-match $ETAG

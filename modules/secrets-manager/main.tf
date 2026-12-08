@@ -5,7 +5,7 @@ resource "aws_secretsmanager_secret" "ecommerce_secrets" {
 
   # Allow overwriting/deleting instantly for learning purposes. 
   # In true production, recovery_window_in_days is 7-30 days to prevent accidental deletion.
-  recovery_window_in_days = 0 
+  recovery_window_in_days = 0  
 }
 
 # The actual secret values. We initialize it with dummy data that you can change later in the AWS Console.

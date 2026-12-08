@@ -1,0 +1,35 @@
+## Stable service (receives 100% traffic during normal operation)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.name }}-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.name }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: {{ .Values.port }}
+      protocol: TCP
+      name: http
+  selector:
+    app: {{ .Values.name }}
+---
+## Canary service (receives canary traffic weight during rollout)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.name }}-canary-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.name }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: {{ .Values.port }}
+      protocol: TCP
+      name: http
+  selector:
+    app: {{ .Values.name }}

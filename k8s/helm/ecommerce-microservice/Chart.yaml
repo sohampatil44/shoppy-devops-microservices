@@ -1,0 +1,4 @@
+apiVersion: v2
+name: ecommerce-microservice
+description: A Helm chart for deploying the 6 eCommerce microservices
+version: 0.1.0
